@@ -1,9 +1,12 @@
 pub fn main() !void {
+    var buf: [128]u8 = undefined;
+
     var arena_instance = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     const arena = arena_instance.allocator();
     const all_args = try std.process.argsAlloc(arena);
     if (all_args.len <= 1) {
-        try std.io.getStdErr().writer().writeAll("Usage: inline VARNAME IN_FILE OUT_FILE\n");
+        try std.Progress.lockStderrWriter(&buf).writeAll("Usage: inline VARNAME IN_FILE OUT_FILE\n");
+        std.Progress.unlockStderrWriter();
         std.process.exit(0xff);
     }
     const args = all_args[1..];
@@ -21,10 +24,10 @@ pub fn main() !void {
         break :blk try file.readToEndAlloc(arena, std.math.maxInt(usize));
     };
 
-    var out_file = try std.fs.cwd().createFile(out_file_path, .{});
+    var out_file = try std.fs.cwd().createFile(out_file_path, .{ .lock = .exclusive });
     defer out_file.close();
-    var bw = std.io.bufferedWriter(out_file.writer());
-    const writer = bw.writer();
+    var file_writer = out_file.writer(&buf);
+    const writer = &file_writer.interface;
 
     try writer.print("const char {s}[] =\n\"", .{varname});
     for (content, 0..) |byte, i| {
@@ -34,7 +37,7 @@ pub fn main() !void {
         try writer.print("\\x{x:0>2}", .{byte});
     }
     try writer.writeAll("\";\n");
-    try bw.flush();
+    try writer.flush();
 }
 
 fn errExit(comptime fmt: []const u8, args: anytype) noreturn {

@@ -78,27 +78,26 @@ fn addNinja(
     config: NinjaConfig,
 ) *std.Build.Step.Compile {
     const upstream = b.dependency("upstream", .{});
-    const exe = b.addExecutable(.{
-        .name = "ninja",
+    const mod = b.createModule(.{
         .target = target,
         .optimize = optimize,
+        .link_libcpp = true,
     });
     switch (target.result.os.tag) {
         .windows => {},
         else => {
-            exe.root_module.addCMacro("NINJA_PYTHON", b.fmt("\"{s}\"", .{config.python}));
-            exe.addIncludePath(config.browse_py_h.dirname().dirname());
+            mod.addCMacro("NINJA_PYTHON", b.fmt("\"{s}\"", .{config.python}));
+            mod.addIncludePath(config.browse_py_h.dirname().dirname());
         },
     }
-    exe.addCSourceFiles(.{
+    mod.addCSourceFiles(.{
         .root = upstream.path("."),
         .files = switch (target.result.os.tag) {
             .windows => &(src_common ++ src_win32),
             else => &(src_common ++ src_posix),
         },
     });
-    exe.linkLibCpp();
-    return exe;
+    return b.addExecutable(.{ .name = "ninja", .root_module = mod });
 }
 
 const src_common = [_][]const u8{
